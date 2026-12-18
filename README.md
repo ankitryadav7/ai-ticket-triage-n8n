@@ -1,37 +1,24 @@
 # AI Support Ticket Triage (n8n + Gemini)
 
 An n8n workflow that takes a support ticket on a webhook, has Gemini classify it into a
-**category** and **severity** and draft a reply, logs every ticket to Google Sheets, and emails
-an alert when a ticket is high severity or needs a human.
+**category** and **severity** and draft a reply, validates the model output, and logs every ticket to an
+n8n **Data Table** with an `alert` flag for tickets that need attention.
 
 ## Architecture
 
 ```
-POST /webhook/ticket
+POST /webhook/ticket  {name, email, message}
         │
         ▼
-┌──────────────┐   ┌───────────────┐   ┌──────────────────────┐   ┌────────────────────┐
-│   Webhook    │──▶│  Gemini API   │──▶│ Validate & Fallback  │──▶│ Google Sheets      │
-│ (name,email, │   │ gemini-2.5-   │   │ (JavaScript Code)    │   │ append "Ticket Log"│
-│  message)    │   │ flash, JSON   │   │ schema check +       │   └─────────┬──────────┘
-└──────────────┘   │ response mode │   │ safe defaults        │             │
-                   └───────────────┘   └──────────────────────┘             ▼
-                                                                ┌────────────────────────┐
-                                                                │ IF severity = high     │
-                                                                │  OR status=needs_human │
-                                                                └──────┬──────────┬──────┘
-                                                                  true │          │ false
-                                                                       ▼          │
-                                                               ┌─────────────┐    │
-                                                               │ Gmail Alert │    │
-                                                               └──────┬──────┘    │
-                                                                      ▼           ▼
-                                                               ┌──────────────────────┐
-                                                               │ Respond to Webhook   │
-                                                               │ {ticket_id, status,  │
-                                                               │  category, severity} │
-                                                               └──────────────────────┘
+┌──────────┐   ┌──────────────────┐   ┌───────────────────────┐   ┌──────────────────────┐   ┌────────────────────┐
+│ Webhook  │──▶│ Gemini API       │──▶│ Validate & Fallback   │──▶│ Data Table insert    │──▶│ Respond to Webhook │
+└──────────┘   │ gemini-2.5-flash │   │ (JavaScript Code)     │   │ table: ticket_log    │   │ {ticket_id, status,│
+               │ JSON mode, t=0.2 │   │ schema check, safe    │   └──────────────────────┘   │  category,severity,│
+               └──────────────────┘   │ defaults, alert flag  │                              │  alert}            │
+                                      └───────────────────────┘                              └────────────────────┘
 ```
+
+`alert = severity == "high" OR status == "needs_human"`
 
 ## Design decisions
 
@@ -43,8 +30,9 @@ POST /webhook/ticket
   `status: needs_human` with a generic, safe reply. The pipeline never crashes on bad model output.
 - **Prompt-injection guard.** The prompt tells the model to treat ticket text as untrusted data. The ticket text is
   JSON-escaped before it goes into the request body, so quotes or newlines in a ticket cannot break the request.
-- **Human in the loop.** Both `high` severity tickets and `needs_human` tickets trigger an email alert.
-- **Audit trail.** Every ticket, including fallbacks, is appended to Google Sheets with a `TKT-<timestamp>` ID.
+- **Human in the loop.** `high` severity and `needs_human` tickets are flagged with `alert = true` in the log, so a human can filter for them.
+- **Audit trail.** Every ticket, including fallbacks, is stored in the `ticket_log` Data Table with a `TKT-<timestamp>` ID.
+- **No external accounts needed.** n8n's built-in Data Table replaces Google Sheets, so the only secret is the Gemini API key.
 
 ## Setup
 
@@ -52,14 +40,11 @@ POST /webhook/ticket
    ```bash
    npx n8n            # UI at http://localhost:5678
    ```
-2. Create credentials in n8n:
-   - **Header Auth** for Gemini: name `x-goog-api-key`, value = your key from Google AI Studio.
-   - **Google Sheets OAuth2** and **Gmail OAuth2**: OAuth client from Google Cloud Console with redirect URI
-     `http://localhost:5678/rest/oauth2-credential/callback`.
-3. Create a Google Sheet with a tab named `Ticket Log` and these headers in row 1:
-   `time | ticket_id | name | email | message | category | severity | summary | reply_draft | status`
-4. Import `workflow.json`, select your credentials on the Gemini, Sheets and Gmail nodes, set the Sheet and the
-   alert recipient, then save and activate.
+2. Import `setup_table_workflow.json` and run it once. It creates the `ticket_log` Data Table with columns
+   `time, ticket_id, name, email, message, category, severity, summary, reply_draft, status` (string) and `alert` (boolean).
+   It reuses the table if it already exists.
+3. Create a **Header Auth** credential in n8n: name `x-goog-api-key`, value = your key from Google AI Studio.
+4. Import `workflow.json`, select the credential on the **Gemini API** node, save and activate.
 
 ## Usage
 
@@ -67,7 +52,7 @@ POST /webhook/ticket
 curl -X POST http://localhost:5678/webhook/ticket \
   -H "Content-Type: application/json" \
   -d '{"name":"Priya","email":"priya@example.com","message":"Dashboard crashes with 500 on Export CSV."}'
-# → {"ticket_id":"TKT-...","status":"auto_triaged","category":"bug","severity":"high"}
+# → {"ticket_id":"TKT-...","status":"auto_triaged","category":"bug","severity":"high","alert":true}
 ```
 
 Run the 10-ticket test suite (billing, bug, login, angry customer, Hinglish, empty message, very long
@@ -81,9 +66,14 @@ Results: [TEST_RESULTS.md](TEST_RESULTS.md).
 
 ## Security
 
-No API keys, OAuth tokens or Sheet IDs are committed. `workflow.json` contains only placeholder credential
-references; all secrets live in n8n's encrypted credential store. All test tickets are synthetic.
+No API keys or tokens are committed. `workflow.json` has no credential values; the Gemini key lives only in
+n8n's encrypted credential store. All test tickets are synthetic.
+
+## Next steps (optional)
+
+- Mirror the log to Google Sheets and send Gmail/Slack alerts for `alert = true` tickets.
+- Detect duplicates (same email + similar message within 24 h).
 
 ## Stack
 
-n8n · Google Gemini API (gemini-2.5-flash) · Google Sheets API · Gmail API · JavaScript · Bash/curl
+n8n (self-hosted) · n8n Data Tables · Google Gemini API (gemini-2.5-flash) · JavaScript · Bash/curl
