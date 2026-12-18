@@ -56,6 +56,72 @@
     },
     {
       "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "ticket_log",
+        "columns": {
+          "column": [
+            {
+              "name": "time",
+              "type": "string"
+            },
+            {
+              "name": "ticket_id",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            },
+            {
+              "name": "email",
+              "type": "string"
+            },
+            {
+              "name": "message",
+              "type": "string"
+            },
+            {
+              "name": "category",
+              "type": "string"
+            },
+            {
+              "name": "severity",
+              "type": "string"
+            },
+            {
+              "name": "summary",
+              "type": "string"
+            },
+            {
+              "name": "reply_draft",
+              "type": "string"
+            },
+            {
+              "name": "status",
+              "type": "string"
+            },
+            {
+              "name": "alert",
+              "type": "boolean"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "name": "Ensure ticket_log table",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        960,
+        300
+      ],
+      "id": "datatable-ensure-node"
+    },
+    {
+      "parameters": {
         "resource": "row",
         "operation": "insert",
         "dataTableId": {
@@ -64,8 +130,20 @@
           "value": "ticket_log"
         },
         "columns": {
-          "mappingMode": "autoMapInputData",
-          "value": {}
+          "mappingMode": "defineBelow",
+          "value": {
+            "time": "={{ $('Validate & Fallback (JS)').item.json.time }}",
+            "ticket_id": "={{ $('Validate & Fallback (JS)').item.json.ticket_id }}",
+            "name": "={{ $('Validate & Fallback (JS)').item.json.name }}",
+            "email": "={{ $('Validate & Fallback (JS)').item.json.email }}",
+            "message": "={{ $('Validate & Fallback (JS)').item.json.message }}",
+            "category": "={{ $('Validate & Fallback (JS)').item.json.category }}",
+            "severity": "={{ $('Validate & Fallback (JS)').item.json.severity }}",
+            "summary": "={{ $('Validate & Fallback (JS)').item.json.summary }}",
+            "reply_draft": "={{ $('Validate & Fallback (JS)').item.json.reply_draft }}",
+            "status": "={{ $('Validate & Fallback (JS)').item.json.status }}",
+            "alert": "={{ $('Validate & Fallback (JS)').item.json.alert }}"
+          }
         },
         "options": {}
       },
@@ -73,7 +151,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        960,
+        1200,
         300
       ],
       "id": "datatable-log-node"
@@ -89,7 +167,7 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        1200,
+        1440,
         300
       ]
     }
@@ -121,7 +199,7 @@
       "main": [
         [
           {
-            "node": "Log to Data Table (ticket_log)",
+            "node": "Ensure ticket_log table",
             "type": "main",
             "index": 0
           }
@@ -133,6 +211,17 @@
         [
           {
             "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ensure ticket_log table": {
+      "main": [
+        [
+          {
+            "node": "Log to Data Table (ticket_log)",
             "type": "main",
             "index": 0
           }

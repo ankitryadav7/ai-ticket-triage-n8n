@@ -11,7 +11,7 @@ POST /webhook/ticket  {name, email, message}
         │
         ▼
 ┌──────────┐   ┌──────────────────┐   ┌───────────────────────┐   ┌──────────────────────┐   ┌────────────────────┐
-│ Webhook  │──▶│ Gemini API       │──▶│ Validate & Fallback   │──▶│ Data Table insert    │──▶│ Respond to Webhook │
+│ Webhook  │──▶│ Gemini API       │──▶│ Validate & Fallback   │──▶│ ensure table + insert│──▶│ Respond to Webhook │
 └──────────┘   │ gemini-2.5-flash │   │ (JavaScript Code)     │   │ table: ticket_log    │   │ {ticket_id, status,│
                │ JSON mode, t=0.2 │   │ schema check, safe    │   └──────────────────────┘   │  category,severity,│
                └──────────────────┘   │ defaults, alert flag  │                              │  alert}            │
@@ -40,11 +40,10 @@ POST /webhook/ticket  {name, email, message}
    ```bash
    npx n8n            # UI at http://localhost:5678
    ```
-2. Import `setup_table_workflow.json` and run it once. It creates the `ticket_log` Data Table with columns
-   `time, ticket_id, name, email, message, category, severity, summary, reply_draft, status` (string) and `alert` (boolean).
-   It reuses the table if it already exists.
-3. Create a **Header Auth** credential in n8n: name `x-goog-api-key`, value = your key from Google AI Studio.
-4. Import `workflow.json`, select the credential on the **Gemini API** node, save and activate.
+2. Create a **Header Auth** credential in n8n: name `x-goog-api-key`, value = your key from Google AI Studio.
+3. Import `workflow.json`, select the credential on the **Gemini API** node, save and activate. On the first ticket the workflow creates the `ticket_log` Data Table itself
+   (columns `time, ticket_id, name, email, message, category, severity, summary, reply_draft, status` as strings,
+   `alert` as boolean) and reuses it after that. `setup_table_workflow.json` does the same thing as a one-off, if you prefer.
 
 ## Usage
 
