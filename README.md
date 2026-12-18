@@ -12,7 +12,7 @@ POST /webhook/ticket  {name, email, message}
         ▼
 ┌──────────┐   ┌──────────────────┐   ┌───────────────────────┐   ┌──────────────────────┐   ┌────────────────────┐
 │ Webhook  │──▶│ Gemini API       │──▶│ Validate & Fallback   │──▶│ ensure table + insert│──▶│ Respond to Webhook │
-└──────────┘   │ gemini-2.5-flash │   │ (JavaScript Code)     │   │ table: ticket_log    │   │ {ticket_id, status,│
+└──────────┘   │ gemini-3.5-flash-lite │   │ (JavaScript Code)     │   │ table: ticket_log    │   │ {ticket_id, status,│
                │ JSON mode, t=0.2 │   │ schema check, safe    │   └──────────────────────┘   │  category,severity,│
                └──────────────────┘   │ defaults, alert flag  │                              │  alert}            │
                                       └───────────────────────┘                              └────────────────────┘
@@ -30,6 +30,8 @@ POST /webhook/ticket  {name, email, message}
   `status: needs_human` with a generic, safe reply. The pipeline never crashes on bad model output.
 - **Prompt-injection guard.** The prompt tells the model to treat ticket text as untrusted data. The ticket text is
   JSON-escaped before it goes into the request body, so quotes or newlines in a ticket cannot break the request.
+- **Retries for flaky APIs.** The Gemini step retries up to 3 times (3 s apart) on errors such as `503 high demand`.
+  If it still fails, the ticket falls back to `needs_human` instead of the workflow crashing.
 - **Human in the loop.** `high` severity and `needs_human` tickets are flagged with `alert = true` in the log, so a human can filter for them.
 - **Audit trail.** Every ticket, including fallbacks, is stored in the `ticket_log` Data Table with a `TKT-<timestamp>` ID.
 - **No external accounts needed.** n8n's built-in Data Table replaces Google Sheets, so the only secret is the Gemini API key.
@@ -61,7 +63,8 @@ text, prompt injection, spam, duplicate):
 bash test_tickets.sh http://localhost:5678/webhook/ticket
 ```
 
-Results: [TEST_RESULTS.md](TEST_RESULTS.md).
+Results: [TEST_RESULTS.md](TEST_RESULTS.md). On the final workflow, all 10 tickets got the expected category,
+prompt injection was ignored, and empty or failed requests fell back safely to `needs_human`.
 
 ## Security
 
@@ -75,4 +78,4 @@ n8n's encrypted credential store. All test tickets are synthetic.
 
 ## Stack
 
-n8n (self-hosted) · n8n Data Tables · Google Gemini API (gemini-2.5-flash) · JavaScript · Bash/curl
+n8n (self-hosted) · n8n Data Tables · Google Gemini API (gemini-3.5-flash-lite) · JavaScript · Bash/curl
