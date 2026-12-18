@@ -1,0 +1,5 @@
+*.bak*
+.env
+*.log
+.DS_Store
+results_raw.txt
